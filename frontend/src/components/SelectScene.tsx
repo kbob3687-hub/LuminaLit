@@ -92,7 +92,9 @@ export function SelectScene({ onPick, disabled, busy, error, demo, observer, onO
   const [options, setOptions] = useState<PaperOption[] | null>(null);
 
   // 拉后端靶场清单；拿不到就退回内置两条真实论文靶场，不至于空白。
+  // 离线回放不发这个 GET：后端没起来时它必然失败，Network 面板会留下红条目。
   useEffect(() => {
+    if (demo) return;
     let alive = true;
     fetchTargets()
       .then((list) => {
@@ -105,10 +107,11 @@ export function SelectScene({ onPick, disabled, busy, error, demo, observer, onO
     return () => {
       alive = false;
     };
-  }, []);
+  }, [demo]);
 
   const list = options ?? FALLBACK;
-  const lorenz = options?.find(option => option.id === "paper-lorenz");
+  // 从最终列表里找，离线回放也能看到主推的 Lorenz 案例（否则 options 恒为 null）。
+  const lorenz = list.find(option => option.id === "paper-lorenz");
   const shown = localError ?? error ?? null;
 
   /** 把输入框内容当作 repo_url 提交（契约 §4.1 的唯一必填字段）。 */

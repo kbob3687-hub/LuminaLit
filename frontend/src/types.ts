@@ -163,7 +163,13 @@ export interface HealthDetails {
   checks: HealthCheck[];
 }
 
-/** 环境清单（后端 environment.json），旧版 run 可能整个缺文件。 */
+/**
+ * 环境清单（`GET /api/runs/{id}/environment`），对应
+ * `runner._build_environment_manifest()`。全字段可选：历史 run 确实会缺
+ * `base_image`（PR #15 之后才写），排队即取消的 run 甚至是空对象 `{}`。
+ * `environment` / `packages` 只有真跑过沙箱会话才有；fake 沙箱不采集，
+ * 界面据此说明「没有采集」，不拿空对象冒充「没有环境变量」。
+ */
 export interface EnvironmentManifest {
   resolved_revision?: string | null;
   python_version?: string;
@@ -210,15 +216,11 @@ export interface RunResult {
   environment_url: string | null;
   report_url: string;
   verification?: VerificationResult | null;
-  /** 以下为评审稿 §9.2 的增量字段，旧记录一律没有，界面按「未记录」处理。 */
+  /** #41 增量字段。字段集合与 contracts/run.py 的 RunResult 严格一致：
+   * 按评审稿 §9.2 补后端没有的字段，只会让结果页多一行永远显示「未记录」。 */
   replay?: ReplayResult | null;
   bundle?: BundleResult | null;
   bundle_url?: string | null;
-  effective_plan_digest?: string | null;
-  code_under_test?: string | null;
-  budget_usage?: BudgetUsage | null;
-  evidence?: string[] | null;
-  limitations?: string[];
 }
 
 export interface EventExplanation {
@@ -246,27 +248,6 @@ export interface RunStatus {
   finalized?: boolean;
   final_event_sequence?: number;
   schema_version?: number;
-}
-
-/**
- * `GET /api/runs/{id}/environment` 的形状，对应
- * `runner._build_environment_manifest()`。
- *
- * 全部字段都可选，因为历史 run 里确实缺：`base_image` 是 2026-11-18 之后才写的
- * （PR #15），排队阶段就被取消的 run 更是一个空对象 `{}`。把必填写在类型上会
- * 让界面拿 undefined 当字符串渲染，不如老实承认它可能没有。
- *
- * `environment` / `packages` 只有真的跑过沙箱会话才有。fake 沙箱不实现
- * `get_environment` / `collect_packages`，这两个字段就不会出现——界面据此
- * 说明"没有采集"，不拿空对象冒充"没有环境变量"。
- */
-export interface EnvironmentManifest {
-  resolved_revision?: string | null;
-  python_version?: string;
-  base_image?: string;
-  command?: string[] | null;
-  environment?: Record<string, string>;
-  packages?: string[];
 }
 
 export interface RunEvent {

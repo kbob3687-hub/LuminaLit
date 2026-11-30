@@ -12,13 +12,16 @@ const server = process.env.PREVIEW_URL ? null : spawn(process.execPath,
   { cwd: root, windowsHide: true, stdio: "ignore" });
 let browser;
 const id = "a".repeat(32), preflightId = "b".repeat(32), digest = "c".repeat(64);
+// 下载端点返回的 ZIP 夹具字节的真实 SHA-256。前端 fetchBundle 会对下载字节
+// 二次校验，夹具哈希必须与 bundle.sha256 一致，否则演示/E2E 的下载会被拒绝。
+const zipDigest = "8739c76e681f900923b900c9df0ef75cf421d39cabb54650c4b9ad19b6a76d85";
 const verification = { level: "target", status: "passed", summary: "解析系数夹具通过", checks: [{ name: "系数误差", passed: true, detail: "小于固定阈值" }],
   metrics: [{ name: "系数误差", observed: 0, threshold: 0.0001, comparison: "lt", passed: true }], rule_id: "pysindy-linear-v1", validator_digest: digest,
   artifact_sha256: digest, code_under_test: "工程测试夹具", dataset: "解析系数", source: "固定规则", limitations: [], evidence_url: `/api/runs/${id}/verification/input` };
 const result = { run_id: id, outcome: "succeeded", verified: true, attempts: 1, failure_category: null, resolved_revision: "d".repeat(40),
   report_url: `/api/runs/${id}/report`, patch_url: `/api/runs/${id}/patch`, environment_url: `/api/runs/${id}/environment`, verification,
   replay: { status: "passed", verification, checks: [], limitations: [], differences: [] },
-  bundle: { integrity: "complete", url: `/api/runs/${id}/bundle`, sha256: digest, manifest_digest: digest, missing: [], external_inputs: [] } };
+  bundle: { integrity: "complete", url: `/api/runs/${id}/bundle`, sha256: zipDigest, manifest_digest: digest, missing: [], external_inputs: [] } };
 
 async function fixture(overrides = {}, options = {}) {
   const context = await browser.newContext({ viewport: options.mobile ? { width: 390, height: 844 } : { width: 1365, height: 900 }, acceptDownloads: true });

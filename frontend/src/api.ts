@@ -206,7 +206,15 @@ export function bundleDownloadUrl(runId: string | null | undefined, bundle: Bund
   return `${BASE}${bundle.url}`;
 }
 
-/** 先检查 HTTP 结果，再保存二进制文件；409 JSON 不能被另存为 ZIP。 */
+/**
+ * 先检查 HTTP 结果，再校验字节哈希，最后才保存二进制文件。
+ * 409 JSON 不能被另存为 ZIP；哈希与 result.bundle.sha256 不符的响应也不能。
+ *
+ * 为什么以 bundle.sha256 为准而不是只读 X-Bundle-SHA256：后端 CORS 没有
+ * expose_headers，前后端不同源时浏览器读不到自定义响应头。能读到时做交叉
+ * 核对，读不到时仍对下载字节算 SHA-256（localhost/HTTPS 下 crypto.subtle 可用）。
+ * 服务端已在 /bundle 端点校验过一次，这里是客户端的第二道核对，不是替代。
+ */
 export async function fetchBundle(runId: string | null, bundle: BundleResult | null | undefined, signal?: AbortSignal): Promise<Blob> {
   const url = bundleDownloadUrl(runId, bundle);
   if (!url) throw new Error("当前没有完整且可下载的复跑材料。");
@@ -215,5 +223,21 @@ export async function fetchBundle(runId: string | null, bundle: BundleResult | n
   if (res.headers.get("Content-Type")?.split(";")[0].trim() !== "application/zip") {
     throw new Error("服务返回的不是 ZIP 材料包，本次未下载，请稍后重试。");
   }
-  return res.blob();
+  const expected = bundle?.sha256?.trim().toLowerCase() ?? null;
+  const header = res.headers.get("X-Bundle-SHA256")?.trim().toLowerCase() ?? null;
+  if (expected && header && header !== expected) {
+    throw new Error("材料包校验失败：服务端返回的哈希与运行记录不一致，本次未下载。");
+  }
+  const bytes = await res.arrayBuffer();
+  if (expected) {
+    if (!globalThis.crypto?.subtle) {
+      throw new Error("当前环境无法核对材料包哈希，本次未下载；请用 localhost 或 HTTPS 访问。");
+    }
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+    const actual = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+    if (actual !== expected) {
+      throw new Error("材料包校验失败：下载内容与记录的 SHA-256 不一致，本次未下载，请重新生成材料。");
+    }
+  }
+  return new Blob([bytes], { type: "application/zip" });
 }

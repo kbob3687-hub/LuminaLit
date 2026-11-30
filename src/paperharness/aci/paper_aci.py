@@ -29,7 +29,7 @@ from paperharness.contracts.run import (
     RunSmokeTestAction,
     ToolAction,
 )
-from paperharness.sandbox.base import SandboxSession
+from paperharness.sandbox.base import SandboxClosedError, SandboxSession
 
 # 单次 Observation 的文本上限（契约 §7）：超了保留尾部，模型最需要看最后几行。
 MAX_TAIL_CHARS = 4000
@@ -293,7 +293,15 @@ class PaperACI:
         try:
             yield
         finally:
-            self.session.set_network(previous)
+            # 装包超时/容器被回收时，真沙箱已把会话置为 closed，恢复网络的
+            # set_network 会抛 SandboxClosedError。若不兜住，这个恢复动作会
+            # 冒泡盖掉原始异常，整次 run 被误判成 timeout，模型拿不到
+            # Observation 也就无从自愈。runner._install_requirements 已有同样的
+            # 写法；这里补齐 ACI 侧，并先恢复自己记录的状态再退出。
+            try:
+                self.session.set_network(previous)
+            except SandboxClosedError:
+                pass  # 会话已死，网络状态无从恢复；不能让恢复动作盖掉原始异常
             self._network_state = previous
 
     def _relative(self, path: Path) -> str:

@@ -103,7 +103,10 @@ export function ParticleField({ bursts }: { bursts: ParticleBurst[] }) {
     window.addEventListener("mousemove", onMove, { passive: true });
     window.addEventListener("resize", resize);
 
+    let running = true;
     const loop = () => {
+      // 后台标签页不排下一帧：隐藏时浏览器虽会节流 rAF，仍会持续占用主线程。
+      if (document.hidden) { running = false; return; }
       const { w, h } = size.current;
       ctx.clearRect(0, 0, w, h);
 
@@ -159,11 +162,19 @@ export function ParticleField({ bursts }: { bursts: ParticleBurst[] }) {
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
+    const onVisibility = () => {
+      if (!document.hidden && !running) {
+        running = true;
+        raf = requestAnimationFrame(loop);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 

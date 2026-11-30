@@ -9,6 +9,8 @@ Lorenz 系数识别的低噪声子实验。三个方程各 56 个系数，逐行
 严格小于 `0.001`。它执行维护者适配脚本，不代表论文全部实验或原图逐像素复现。
 
 ```powershell
+# 前置：先完成下面「快速开始」的 1. 安装 与 2. 构建沙箱基础镜像，
+#       并确认 Docker Desktop 已启动（docker ps 能返回）；脚本会下载源码与依赖。
 # 真 Git + 真 Docker + 确认单 + 独立验收 + 全新容器复跑 + 错误指标反例
 .venv/Scripts/python scripts/accept_lorenz.py
 ```
@@ -27,7 +29,7 @@ Lorenz 系数识别的低噪声子实验。三个方程各 56 个系数，逐行
 - **隔离**：每个任务一间用完即焚的容器，非 root、断网、限资源，跑完不留渣
 - **可控**：模型只能通过 7 个受限动作操作沙箱，每步过校验门（ACI），动作不合法就动不了
 - **自愈**：跑挂了自动分类失败、问模型怎么修、在预算内重试，验证始终由真实命令产物说了算
-- **可复核**：每次运行产出 patch、环境清单、事件时间线、Markdown 报告，成功必须由真实产物验证，虚假成功为 0
+- **可复核**：每次运行产出 patch、环境清单、事件时间线、Markdown 报告；成功结论必须由真实产物与独立验收共同确认，报告与界面如实区分「跑通」与「指标达标」
 
 ---
 
@@ -89,6 +91,16 @@ $env:PAPERHARNESS_LLM_MODEL='deepseek-flash'
 
 不配则自动落回假模型（测试 / CI 不受影响）。
 
+其他可选环境变量（完整模板见 `.env.example`，它只是模板，不会被自动加载）：
+
+| 变量 | 作用 |
+|---|---|
+| `PAPERHARNESS_GIT_MIRROR` | 宿主机 clone 的回退镜像 |
+| `PAPERHARNESS_GIT_HTTP_VERSION` | Git HTTP 版本，下载超时可试 `HTTP/2`（默认 `HTTP/1.1`） |
+| `PAPERHARNESS_PIP_INDEX_URL` | 沙箱容器内的 PyPI 镜像 |
+
+环境前置（全新机器最容易卡住的三点）：Docker Desktop 需手动启动并用 `docker ps` 确认；clone 依赖宿主机出网，代理需按本机环境成对配置 `HTTP_PROXY` / `HTTPS_PROXY`（大小写两种写法都设）；前端 Vite 默认只监听 `[::1]`，请统一用 `127.0.0.1` 并按第 4 步加 `--host 127.0.0.1`。
+
 ### 4. 启动服务
 
 ```powershell
@@ -105,16 +117,17 @@ cd frontend && npm install && npm run dev -- --host 127.0.0.1 --port 5173
 
 ```powershell
 .venv/Scripts/python scripts/e2e_docker.py        # 端到端冒烟（本地仓库）
-.venv/Scripts/python scripts/spike_sandbox.py     # 沙箱九项安全验收
+.venv/Scripts/python scripts/spike_sandbox.py     # 沙箱九项安全冒烟（契约第 3 节 14 条在 tests/integration 逐条覆盖）
 .venv/Scripts/python scripts/smoke_llm.py         # LLM 三调用点冒烟
 .venv/Scripts/python scripts/run_target.py paper-pysindy      # 跑指定靶场（真 clone + 真容器）
+.venv/Scripts/python scripts/accept_lorenz.py     # Lorenz 全链路验收（见文首）
 ```
 
 ---
 
 ## 内置靶场
 
-**8 个固定 commit 的自造靶场**，托管在 [kbob3687-hub/paperharness-targets](https://github.com/kbob3687-hub/paperharness-targets)，每分支一个失败类型：
+**8 个固定 commit 的自造靶场**（另有 3 个科研案例，共 11 个 manifest），托管在 [kbob3687-hub/paperharness-targets](https://github.com/kbob3687-hub/paperharness-targets)，每分支一个失败类型：
 
 | 靶场 | 失败类型 | 预期 |
 |---|---|---|
@@ -127,7 +140,7 @@ cd frontend && npm install && npm run dev -- --host 127.0.0.1 --port 5173
 | `missing-private-data` | 缺私有数据 | 判不可修复 |
 | `requires-gpu` | 确需 GPU | 判不可修复 |
 
-最后两个是**反向测试**，考察系统会不会诚实地说“修不了”。靶场答案字段不对外暴露，`/api/targets` 只返回 `id / repo_url / command / expected_artifact`。
+最后两个是**反向测试**，考察系统会不会诚实地说"修不了"。验收判据由服务端在体检确认时冻结，`/api/targets` 只返回 `id / repo_url / command / expected_artifact`；前端内置的靶场说明仅供界面展示，不参与判定。
 
 **科研案例**（适配脚本及依赖随确认单冻结；应区分源码实验和发布包试跑）：
 
@@ -190,7 +203,7 @@ src/paperharness/
   targets/    manifest 契约与加载
 frontend/     React + Vite 可视化界面
 docker/       沙箱基础镜像 Dockerfile
-scripts/      e2e / spike / LLM 冒烟脚本
+scripts/      端到端 / 沙箱冒烟 / LLM 冒烟 / 靶场运行 / Lorenz 验收脚本
 targets/      11 个案例 manifest（8 自造 + 2 发布包试跑 + 1 论文关联源码实验）
 tests/        unit / integration / contract
 docs/         接口契约、队员开工指南、设计与计划
@@ -211,11 +224,11 @@ docs/         接口契约、队员开工指南、设计与计划
 
 ## 状态
 
-- ✅ 真 Docker 沙箱（九项安全验收通过）、契约冻结、靶场 8 个全部上线
+- ✅ 真 Docker 沙箱（沙箱九项安全冒烟 + 契约第 3 节 14 条逐条用例）、契约冻结、11 个案例 manifest 全部上线（8 自造 + 2 发布包试跑 + 1 源码实验）
 - ✅ 自愈循环状态机 + 真 DeepSeek 客户端（三调用点实测通过）
 - ✅ 真 Docker + 真 DeepSeek 端到端跑通
 - ✅ 运行中取消（终止容器、阶段边界收敛 `cancelled`）、服务重启恢复（非终态标 `service_interrupted`）、worker 异常兜底（`internal_error`，工作线程不死）
-- ✅ 内置靶场命中与注入物（check.py + requirements），2 个真实论文靶场真机一次通过（PySINDy / UMAP）
+- ✅ 内置靶场命中与注入物（check.py + requirements），3 个科研案例纳入确认单（PySINDy / UMAP 发布包试跑、Lorenz 源码子实验）
 - ✅ ACI 受限动作校验层、沙箱安全集成测试、React + Vite 前端联调上线
 - ✅ 环境清单依赖版本采集（pip freeze）、Windows 换行符兼容及容器 PyPI 镜像支持
 - ✅ 体检确认：注入物、运行计划与验证规则须经用户确认才放行；规则或 revision 变更一律要求重新体检

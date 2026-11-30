@@ -102,7 +102,10 @@ _FAILURES: dict[str, tuple[str, str, tuple[str, ...]]] = {
         "执行在限定时间内未能完成，本次验证未通过。",
         ("检查是否卡在下载或计算，先用更小的输入验证；确需更久时调整超时设置后重新运行。",),
     ),
-    "time_budget_exhausted": (
+    # 与 harness/runner.py 的 TIME_BUDGET_EXHAUSTED 常量取值保持一致。
+    # 曾误写成 time_budget_exhausted，导致预算耗尽的运行落到 _UNKNOWN_FAILURE
+    # （「具体失败原因尚未确认」），把后端已经给出的明确结论吞掉。
+    "time_budget_exceeded": (
         "总运行时间已用完",
         "本次任务的总时间预算已耗尽，系统停止继续执行和修复。",
         ("查看最后完成的步骤，减少输入规模或耗时步骤，调整超时设置后重新提交。",),
@@ -428,7 +431,7 @@ def build_run_guidance(
                 ("查看复跑检查项与缺项说明；补齐冻结材料、依赖源或恢复运行环境后重新提交。",),
             )
         title, detail, steps = _failure(category, failure_event)
-        if result and result.outcome == "budget_exceeded" and category != "time_budget_exhausted":
+        if result and result.outcome == "budget_exceeded" and category != "time_budget_exceeded":
             detail += "本次自动尝试预算已用完，未继续修复。"
         return guidance(title, detail, "error", steps)
     if state == RunState.PLANNING:

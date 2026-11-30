@@ -9,7 +9,7 @@
 
 ## 1. SandboxSession 接口约定
 
-代码位置：`src/paperharness/sandbox/base.py`。实现位置：`src/paperharness/sandbox/docker_sandbox.py`（待写）。
+代码位置：`src/paperharness/sandbox/base.py`。实现位置：`src/paperharness/sandbox/docker_sandbox.py`（已实现）。
 
 ### 1.1 创建方式
 
@@ -92,7 +92,7 @@ class SandboxSession(Protocol):
 
 ## 2. ACI 接口约定
 
-代码位置：`src/paperharness/aci/`（待写）。
+代码位置：`src/paperharness/aci/`（已实现）。
 
 ```python
 class AgentComputerInterface(Protocol):
@@ -154,11 +154,13 @@ Agent 只能拿到 `Observation`，永远拿不到 `SandboxSession`。动作 sch
 
 前端基地址来自 `VITE_API_BASE_URL`。不用 WebSocket，轮询间隔 1000 毫秒。
 
+> 实现现状（2026-11-30 校准）：`src/paperharness/app/api.py` 共 **14 个路由**。本节 4.1 列出核心入口；体检确认、独立验收、材料包相关端点在 #41 后新增，完整清单以 `app/api.py` 为准。第 3 节的「14 条安全测试」与「14 个路由」是两件事，勿混用。
+
 ### 4.1 接口与示例
 
 `GET /api/health` 返回 `{"status": "ok"}`。
 
-`GET /api/targets` 返回数组，元素只含展示字段：
+`GET /api/targets` 返回数组，元素只含展示字段（下列值为示意，实际来自 `targets/<id>/manifest.json`）：
 
 ```json
 {
@@ -169,7 +171,12 @@ Agent 只能拿到 `Observation`，永远拿不到 `SandboxSession`。动作 sch
 }
 ```
 
-`POST /api/runs`，最小请求体：
+`POST /api/runs` 支持两种入口（`ConfirmedRunRequest | DirectRunRequest`）：
+
+- **直连**：`{ "repo_url": "https://github.com/owner/repo" }`
+- **体检确认单**：`{ "preflight_id": "<id>", "confirmation_digest": "<digest>" }`，运行计划与验证规则以服务端确认快照为准，不由请求体覆盖；摘要不匹配返回 `confirmation_mismatch`，过期返回 `preflight_expired`。
+
+直连的最小请求体：
 
 ```json
 { "repo_url": "https://github.com/owner/repo" }
@@ -201,11 +208,13 @@ Agent 只能拿到 `Observation`，永远拿不到 `SandboxSession`。动作 sch
 
 `POST /api/runs/{run_id}/cancel` 返回 `{"run_id": "...", "state": "cancelled"}` 或当前状态；排队中的任务直接取消（worker 取出时跳过）；运行中的任务终止当前容器并在阶段边界收敛为 `cancelled`；重复取消返回当前终态，不产生第二个任务。
 
-`GET /api/runs/{run_id}/report` 返回 `text/markdown`。
+`GET /api/runs/{run_id}/report` 返回 `text/plain; charset=utf-8`（`PlainTextResponse`）；404 时 `detail.code` 区分 `run_not_found` 与 `report_not_ready`。
 
-`GET /api/runs/{run_id}/patch` 返回 `text/plain`，没有改动时是空字符串，不是 404。
+`GET /api/runs/{run_id}/patch` 同样返回 `text/plain; charset=utf-8`，没有改动时是空字符串，不是 404。
 
-`GET /api/runs/{run_id}/environment` 返回 JSON 环境清单。
+`GET /api/runs/{run_id}/environment` 返回 JSON 环境清单；worker 内部异常或重启恢复的终态下可能 404，前端按「未采集」诚实降级。
+
+#41 新增端点（完整 14 个路由以 `app/api.py` 为准）：`POST /api/preflights`、`GET /api/preflights/{id}`、`GET /api/runs/{id}/verification`、`GET /api/runs/{id}/verification/input`、`GET /api/runs/{id}/bundle`。
 
 ### 4.2 轮询与终态
 
@@ -213,7 +222,7 @@ Agent 只能拿到 `Observation`，永远拿不到 `SandboxSession`。动作 sch
 
 ### 4.3 安全约定
 
-前端不持有 API Key，不展示容器 ID、宿主机路径或 traceback。CORS 由后端限定为 Qoder Sites 域名和本地开发地址，前端不带 credentials。
+前端不持有 API Key，不展示容器 ID、宿主机路径或 traceback。CORS 白名单由 `PAPERHARNESS_CORS_ORIGINS` 配置（默认见 `app/api.py` 的 `DEFAULT_CORS_ORIGINS`），前端不带 credentials；后端未 `expose_headers`，跨域时自定义响应头（如 `X-Bundle-SHA256`）读不到，客户端校验应以 `result.bundle.sha256` 为准。
 
 ## 5. 靶场 manifest 格式
 
@@ -252,7 +261,7 @@ Agent 只能拿到 `Observation`，永远拿不到 `SandboxSession`。动作 sch
 
 配套约定：`POST /api/runs` 的 `repo_url` 命中某靶场且用户未显式给 `command` 时，运行计划来自该靶场 manifest（`RunPlan.source="target_manifest"`，设计 4.2 第 1 步），不问模型；用户显式指定的 `command`/`expected_artifact`/`python_version` 优先。论文类靶场的 command 用 `python -I check.py`（隔离模式）：既防止仓库源码目录 shadow import，也强制依赖走注入清单。
 
-### 5.2 固定科学验收规则（2026-11-26 增量，待双方 review）
+### 5.2 固定科学验收规则（2026-11-26 增量）
 
 `verification_rule` 可选，当前只接受以下两个维护者规则。命令均固定为
 `["python", "-I", "check.py"]`，Python 3.10，产物为 `coefficients.json`。

@@ -112,7 +112,7 @@ def test_replay_blocked_explains_condition(reason, marker):
     ("smoke_test_failed", "本次测试未通过"),
     ("artifact_missing", "未找到预期输出文件"),
     ("timeout", "运行超时"),
-    ("time_budget_exhausted", "总运行时间已用完"),
+    ("time_budget_exceeded", "总运行时间已用完"),
     ("llm_unavailable", "分析服务暂不可用"),
     ("requirement_rejected", "依赖清单未通过检查"),
     ("internal_error", "运行服务发生异常"),
@@ -343,3 +343,22 @@ def test_budget_exhaustion_does_not_claim_repair_was_successful():
     assert "原因尚未确认" in guidance.detail
     assert "预算已用完" in guidance.detail
     assert "0 个修复动作" in guidance.repair_summary
+
+
+def test_budget_category_is_aligned_with_runner_constant():
+    """guidance 的解释表键必须等于 runner 实际写入的 failure_category。
+
+    旧版 guidance 写 time_budget_exhausted、runner 写 time_budget_exceeded，
+    预算耗尽的运行会落到 _UNKNOWN_FAILURE（「具体失败原因尚未确认」），而单测
+    恰好也用错值所以永远绿。这里把两个模块钉在一起，防止再次漂移。
+    """
+    from paperharness.app import guidance
+    from paperharness.harness.runner import TIME_BUDGET_EXHAUSTED
+
+    assert TIME_BUDGET_EXHAUSTED == "time_budget_exceeded"
+    assert TIME_BUDGET_EXHAUSTED in guidance._FAILURES
+    assert "time_budget_exhausted" not in guidance._FAILURES
+
+    out = build_run_guidance("failed", result(TIME_BUDGET_EXHAUSTED, "budget_exceeded"), [])
+    assert out.title == "总运行时间已用完"
+    assert "原因尚未确认" not in out.detail

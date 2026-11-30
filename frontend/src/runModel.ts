@@ -321,16 +321,20 @@ function stageOfFailure(category: string | null | undefined): RunState | null {
   const stem = labelOf(category);
   switch (stem) {
     case "clone_failed":
+    case "sandbox_unavailable":
       return "preparing";
     case "missing_run_command":
     case "invalid_expected_artifact":
     case "llm_unavailable":
+    case "confirmation_mismatch":
+    case "confirmed_revision_mismatch":
       return "planning";
     case "install_failed":
     case "requirement_rejected":
     case "version_conflict":
       return "installing";
     case "smoke_test_failed":
+    case "artifact_missing":
     case "missing_dependency":
     case "hardcoded_path":
     case "cuda_only":
@@ -338,6 +342,16 @@ function stageOfFailure(category: string | null | undefined): RunState | null {
     case "missing_private_data":
     case "requires_gpu":
       return "testing";
+    case "metric_not_met":
+    case "artifact_invalid":
+    case "verification_error":
+    case "verification_timeout":
+    case "verification_rule_changed":
+    case "verification_cancelled":
+      return "verifying";
+    case "replay_failed":
+    case "replay_blocked":
+      return "replaying";
     default:
       return null;
   }
@@ -912,6 +926,32 @@ export const FAILURE_VERDICTS: Record<string, string> = {
     "分类器没能给出有效结论：模型返回了不在允许清单里的值，或分类调用本身失败，后端统一记成 unknown。",
   none:
     "分类器没能把这次失败归进任何已知类别：规则表未命中，且失败上下文里没有可匹配的错误特征（例如退出码为 0、没有 stderr）。",
+  // #41 引入的「体检确认 → 独立验收 → 干净复跑」链路新增类别。
+  // 缺一个就等于把后端已经给出的结论吞掉、把英文 snake_case 直接露给评委。
+  confirmation_mismatch:
+    "确认内容无法校验：保存的运行输入与确认记录不一致，任务在执行代码前就停止了。",
+  confirmed_revision_mismatch:
+    "代码版本与确认内容不一致：实际下载的版本不等于确认单冻结的固定版本，系统未继续安装或执行。",
+  metric_not_met:
+    "指定指标未达标：独立验证器重新计算的系数误差未满足固定阈值，日志报喜不改变该结论，也没有继续自动调参。",
+  artifact_invalid:
+    "产物未通过验收：本次输出缺失，或未满足安全读取及结构规则，因此不能认定指标达标。",
+  artifact_missing:
+    "未找到预期输出文件：测试命令退出码为 0，但没有生成要求的产物，不能判定本次验证通过。",
+  verification_error:
+    "独立验收未完成：验收环境或清理过程出错，这是系统验收故障，不是仓库指标不达标的证据。",
+  verification_timeout:
+    "独立验收超时：验收未在限定时间内完成，当前没有「指标达标」结论。",
+  verification_rule_changed:
+    "验收规则与确认记录不一致：服务端验收器版本已改变，系统没有用新规则替代已确认的规则。",
+  verification_cancelled:
+    "独立验证已取消：验收在检查点收到取消信号后停止，没有产出指标结论。",
+  sandbox_unavailable:
+    "运行环境不可用：无法使用隔离运行环境，本次任务未能继续。",
+  replay_failed:
+    "当前运行通过，干净复跑失败：同一冻结清单的改动在新目录、新容器中未通过同一验收，不能据此认定可复现。",
+  replay_blocked:
+    "当前运行通过，复跑条件不足：干净复跑未完成（冻结材料、依赖源或运行环境欠缺），尚不能判断改动在其他环境是否有效。",
 };
 
 /** 类别 → 中文短标签，供标题、回环 chip、报告摘要复用（括号内保留后端原名）。 */
@@ -936,7 +976,38 @@ const FAILURE_SHORT: Record<string, string> = {
   time_budget_exceeded: "预算耗尽",
   unknown: "无法分类",
   none: "未归类",
+  // #41 新增链路（与后端 guidance._FAILURES / runner 的 failure_category 对齐）
+  confirmation_mismatch: "确认校验失败",
+  confirmed_revision_mismatch: "版本与确认不符",
+  metric_not_met: "指标未达标",
+  artifact_invalid: "产物验收未过",
+  artifact_missing: "缺预期产物",
+  verification_error: "验收未完成",
+  verification_timeout: "验收超时",
+  verification_rule_changed: "验收规则变更",
+  verification_cancelled: "验收已取消",
+  sandbox_unavailable: "环境不可用",
+  replay_failed: "干净复跑失败",
+  replay_blocked: "复跑条件不足",
+  // 历史落盘结果里可能出现这个拼写（guidance.py 旧版），保留别名只为兼容
+  // 旧 run 的展示；后端现已统一为 time_budget_exceeded（runner.TIME_BUDGET_EXHAUSTED）。
+  time_budget_exhausted: "预算耗尽",
 };
+
+/** 报告 key=value 行的语义着色（供 ReportPanel 复用，也是单测的落点）。
+ *
+ * 后端 report.md 由 Python 写成 `verified=True/False`、`outcome=succeeded`
+ * 这类值，首字母大小写不固定；统一小写后再比，否则最关键的验收结论会
+ * 掉进默认色、失去视觉层级。
+ */
+export type ReportValueTone = "pass" | "reject" | "muted" | "plain";
+export function reportValueTone(v: string): ReportValueTone {
+  const lv = v.trim().toLowerCase();
+  if (lv === "true" || lv === "succeeded") return "pass";
+  if (lv === "false" || lv === "failed" || lv === "budget_exceeded") return "reject";
+  if (lv === "none" || lv === "null") return "muted";
+  return "plain";
+}
 
 /**
  * 界面上展示失败类别时统一走这里。

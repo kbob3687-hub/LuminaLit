@@ -68,7 +68,15 @@ export function ProgressBand({
       </div>
 
       {/* 圆角轨道 + 平滑渐变条，独立一行，不贴分割线 */}
-      <div className="relative mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+      <div
+        role="progressbar"
+        aria-label="运行进度"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={p.pct}
+        aria-valuetext={`${p.pct}% · ${stageLabel}`}
+        className="relative mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]"
+      >
         {PROGRESS_TICKS.map((t) => (
           <span
             key={t}

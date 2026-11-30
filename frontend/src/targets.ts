@@ -9,7 +9,7 @@
  * 必须带上 revision，否则永远只能跑到第一个靶场。
  *
  * 后端若在 /api/targets 里补上 revision / failure_class，本表即可删除。
- * 表里的值抄自 `targets/<id>/target.json`，改动靶场时需要同步。
+ * 表里的值抄自 `targets/<id>/manifest.json`，改动靶场时需要同步。
  */
 
 export interface TargetMeta {
@@ -83,6 +83,7 @@ export const TARGET_META: Record<string, TargetMeta> = {
 
 /** 后端不可用时的兜底列表（离线回放只用到 name / repo）。 */
 export const FALLBACK_TARGETS = [
+  { id: "paper-lorenz", repo_url: "https://github.com/dynamicslab/pysindy" },
   { id: "paper-pysindy", repo_url: "https://github.com/dynamicslab/pysindy" },
   { id: "paper-umap", repo_url: "https://github.com/lmcinnes/umap" },
 ];
