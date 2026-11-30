@@ -3,7 +3,7 @@
 用法（PowerShell）：
 $env:PAPERHARNESS_LLM_BASE_URL='https://api.deepseek.com'
 $env:PAPERHARNESS_LLM_API_KEY='sk-...'
-$env:PAPERHARNESS_LLM_MODEL='deepseek-chat'
+$env:PAPERHARNESS_LLM_MODEL='deepseek-flash'
 .venv/Scripts/python scripts/smoke_llm.py
 """
 
