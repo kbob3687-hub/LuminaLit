@@ -1,0 +1,12 @@
+# 统一提交换行符，避免 Windows 工作区把 LF 写成 CRLF 造成整文件 diff
+* text=auto eol=lf
+
+# 二进制资产不参与换行符归一化
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.zip binary
+*.pdf binary

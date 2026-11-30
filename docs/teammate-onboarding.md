@@ -17,7 +17,7 @@
 |---|---|---|
 | ACI 校验层 | `src/paperharness/aci/` | 契约 2.1/2.2 每条规则至少一个单元测试；全用 `FakeSandboxSession`，不依赖 Docker |
 | 沙箱安全测试 | `tests/integration/test_docker_sandbox.py` | 契约第 3 节 14 条清单每条一个可运行用例；PR 里逐条说明断言了什么 |
-| 前端 | 独立前端仓库/目录 | 契约第 4 节 8 个 API 全接、1000ms 轮询、终态停轮询、失败必须展示 `failure_category` |
+| 前端 | 独立前端仓库/目录 | 契约第 4 节全部 API 全接（实现共 14 个路由）、1000ms 轮询、终态停轮询、失败必须展示 `failure_category` |
 | 演示材料 | 仓库外或 `docs/` 之外 | 截图、PPT 素材、演示脚本 |
 
 ## 3. 环境搭建（第一天）
@@ -49,7 +49,7 @@ spike 九项全 PASS 说明环境正确。这个脚本就是你以后审沙箱�
 ## 6. 前端怎么接
 
 - 基地址 `VITE_API_BASE_URL`，轮询 1000ms，终态集合 `succeeded/failed/cancelled`。
-- 8 个接口的请求响应示例在契约 4.1，逐个对着接。
+- 接口请求响应示例在契约 4.1（实现共 14 个路由，完整清单以 `app/api.py` 为准），逐个对着接。
 - 不展示容器 ID、宿主机路径、traceback；不持 API Key。
 
 ## 7. 流程规则
