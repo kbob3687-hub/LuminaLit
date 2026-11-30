@@ -4,7 +4,7 @@
  * 之前 App / RunScene / ReportPanel 各自 `new URLSearchParams(...).get(...)`，
  * 出现了 `?scene=preflight` 可以伪造确认页、`?run=javascript:...` 会拼进请求
  * 路径、`?seq=abc` 变 NaN 打开空详情等问题。这里统一收口：
- *   - scene 只接受四个固定值；preflight 绝不接受深链（必须持有服务端确认单）。
+ *   - scene 只接受五个固定值；preflight 绝不接受深链（必须持有服务端确认单）。
  *   - run_id 只接受 32 位小写十六进制，非法值一律当作没有。
  *   - panel / tab / seq 都走白名单与整数校验，非法值回退到默认视图。
  */
@@ -79,11 +79,22 @@ export function finiteNonNegative(value: string | null): number {
  */
 export type RunMode = "live" | "replay";
 
+/**
+ * 是否为「显式离线回放」的强声明（?demo=1 或构建期 VITE_DEMO=1）。
+ *
+ * 与 resolveRunMode 的第一优先级一致，但不依赖健康探测结果：必须在发任何
+ * 后端请求之前就能判定，否则离线演示仍会打 /api/health、/api/health?details=true
+ * 和 /api/targets，Network 面板留下红条目。
+ */
+export function isForcedDemo(q: URLSearchParams, envDemo = false): boolean {
+  return q.get("demo") === "1" || envDemo === true;
+}
+
 export function resolveRunMode(
   q: URLSearchParams,
   opts: { healthy: boolean | null; envDemo?: boolean },
 ): RunMode {
-  if (q.get("demo") === "1" || opts.envDemo === true) return "replay";
+  if (isForcedDemo(q, opts.envDemo)) return "replay";
   if (q.get("live") === "1" || parseRunId(q)) return "live";
   return opts.healthy === false ? "replay" : "live";
 }

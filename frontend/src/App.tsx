@@ -9,7 +9,7 @@ import { ResultScene } from "./components/ResultScene";
 import { useRunPolling } from "./hooks/useRunPolling";
 import { useDemoRun } from "./hooks/useDemoRun";
 import { createRun, createPreflight, cancelRun, ApiError, healthDetails } from "./api";
-import { finiteNonNegative, parseRunId, parseScene, resolveRunMode, type Scene } from "./deepLink";
+import { finiteNonNegative, parseRunId, parseScene, resolveRunMode, isForcedDemo, type Scene } from "./deepLink";
 import type { HealthDetails, PreflightResult } from "./types";
 
 /** 截图模式下把所有过渡时长压成 0，避免无头渲染抓到半透明中间帧。 */
@@ -54,6 +54,14 @@ export default function App() {
 
   /** 截图/演示直链：?scene=run / ?scene=result，?run=<id> 作为运行上下文。 */
   const q = new URLSearchParams(window.location.search);
+
+  /**
+   * 显式离线回放（?demo=1 / VITE_DEMO=1）是对数据来源的强声明，优先级高于
+   * 健康探测。必须在发请求之前判定：否则离线演示仍会打 /api/health、
+   * /api/health?details=true 和 /api/targets，Network 面板出现红条目，且
+   * health?details=true 后端未实现（#40），只会拿到一个没有 checks 的 200。
+   */
+  const forcedDemo = isForcedDemo(q, import.meta.env.VITE_DEMO === "1");
 
   useEffect(() => {
     mounted.current = true;
@@ -104,6 +112,13 @@ export default function App() {
   const [healthInfoError, setHealthInfoError] = useState<string | null>(null);
 
   useEffect(() => {
+    // 离线回放不发探测请求；但必须把 healthy 落到 false（而不是留 null），
+    // 否则 pick() 的 `healthy === null` 守卫和选择页的 disabled 会一直成立，
+    // 「查看离线回放」按钮点不动。false 也正是「未连后端」的真实语义。
+    if (forcedDemo) {
+      setHealthy(false);
+      return;
+    }
     let alive = true;
     const ctrl = new AbortController();
     const t = window.setTimeout(() => ctrl.abort(), 1500);
@@ -122,9 +137,12 @@ export default function App() {
       ctrl.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [forcedDemo]);
 
   useEffect(() => {
+    // 逐项健康检查依赖后端 ?details=true（#40 未实现）。离线回放跳过它，
+    // healthInfo 保持 null，界面按契约 §11.3 显示「未提供逐项结果」。
+    if (forcedDemo) return;
     let alive = true;
     // 只做一次只读探测，不发起模型推理；失败时保留 null，不拿 200 冒充就绪。
     void healthDetails()
@@ -133,7 +151,7 @@ export default function App() {
         if (alive) setHealthInfoError(e instanceof Error ? e.message : String(e));
       });
     return () => { alive = false; };
-  }, []);
+  }, [forcedDemo]);
 
   // demo=1 优先于 run 深链；否则已有任务直链使用真实 API，探测失败才回退回放。
   const mode: "live" | "replay" = resolveRunMode(q, {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { bundleConclusion, overallConclusion, replayConclusion, verificationEvidencePath, VERIFICATION_TYPES } from "../runModel";
 import { bundleDownloadUrl, getEnvironment } from "../api";
@@ -71,6 +71,12 @@ export function ResultScene({ status, runId, onBack, onNewRun, onTechnical, isDe
   const [env, setEnv] = useState<EnvironmentManifest | null>(null);
   const [envError, setEnvError] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copyTimer = useRef<number | null>(null);
+
+  // 组件卸载时清掉「已复制」的回弹定时器，避免卸载后 setState。
+  useEffect(() => () => {
+    if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,8 +106,6 @@ export function ResultScene({ status, runId, onBack, onNewRun, onTechnical, isDe
     const config = {
       run_id: result.run_id,
       resolved_revision: result.resolved_revision,
-      code_under_test: result.code_under_test ?? null,
-      effective_plan_digest: result.effective_plan_digest ?? null,
       outcome: result.outcome,
       verification: verification ? { level: verification.level, status: verification.status, rule_id: verification.rule_id } : null,
       replay_status: result.replay?.status ?? null,
@@ -110,7 +114,11 @@ export function ResultScene({ status, runId, onBack, onNewRun, onTechnical, isDe
     try {
       await navigator.clipboard.writeText(JSON.stringify(config, null, 2));
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => {
+        setCopied(false);
+        copyTimer.current = null;
+      }, 1600);
     } catch {
       setCopied(false);
     }
@@ -143,18 +151,20 @@ export function ResultScene({ status, runId, onBack, onNewRun, onTechnical, isDe
           <div className="mt-3">
             <Row label="验证类型" value={verification ? VERIFICATION_TYPES[verification.level] : "未记录分级验证"} />
             <Row label="验证状态" value={verification?.status ?? "未记录"} tone={verification?.status === "passed" ? "pass" : verification?.status === "failed" ? "error" : "warn"} />
-            <Row label="被测代码" value={result?.code_under_test ?? verification?.code_under_test ?? "未记录"} />
+            <Row label="被测代码" value={verification?.code_under_test ?? "未记录"} />
             <Row label="数据集" value={verification?.dataset ?? "未记录"} />
-            <Row label="确认摘要" value={result?.effective_plan_digest ?? "未记录"} />
+            {/* 后端 RunResult 不下发确认摘要（confirmation_digest 属于体检确认单），
+                不再保留一行永远显示「未记录」的假字段。 */}
           </div>
           {overall.gaps.length > 0 && (
             <ul className="mt-3 list-disc space-y-1 pl-4 text-xs leading-6 text-warn">
               {overall.gaps.map((g, i) => <li key={`${g}:${i}`}>{g}</li>)}
             </ul>
           )}
-          {result?.limitations && result.limitations.length > 0 && (
+          {/* 后端 RunResult 不带 limitations；验收的限制说明在 verification 里。 */}
+          {verification?.limitations && verification.limitations.length > 0 && (
             <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-6 text-ink-mid">
-              {result.limitations.map((l, i) => <li key={i} className="[overflow-wrap:anywhere]">{l}</li>)}
+              {verification.limitations.map((l, i) => <li key={i} className="[overflow-wrap:anywhere]">{l}</li>)}
             </ul>
           )}
         </Section>

@@ -26,7 +26,7 @@ await build({
   outfile,
   logLevel: "silent",
 });
-const { resolveRunMode, parseScene } = await import(pathToFileURL(outfile).href);
+const { resolveRunMode, parseScene, isForcedDemo } = await import(pathToFileURL(outfile).href);
 await rm(tmp, { recursive: true, force: true });
 
 const RUN = "a".repeat(32);
@@ -61,4 +61,14 @@ test("健康检查失败且没有 live 声明时才自动回退回放", () => {
 test("非法 run 参数不会被拼进 API 路径，demo=1 仍按回放处理", () => {
   assert.equal(mode("demo=1&run=javascript:alert(1)"), "replay");
   assert.equal(parseScene(q("scene=result&run=javascript:alert(1)")), "select");
+});
+
+test("isForcedDemo 在健康探测之前就能判定离线回放，不发真请求", () => {
+  assert.equal(isForcedDemo(q("demo=1")), true);
+  assert.equal(isForcedDemo(q(""), true), true, "构建期 VITE_DEMO=1 同样离线");
+  assert.equal(isForcedDemo(q("live=1")), false);
+  assert.equal(isForcedDemo(q("demo=0")), false);
+  assert.equal(isForcedDemo(q("demo=1&run=" + RUN)), true);
+  // 与 resolveRunMode 的第一优先级保持一致，避免两处判定漂移。
+  assert.equal(resolveRunMode(q(`demo=1&run=${RUN}&live=1`), { healthy: true }), "replay");
 });

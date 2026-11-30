@@ -29,6 +29,7 @@ from paperharness.contracts.run import (
     SearchTextAction,
     SetEnvironmentAction,
 )
+from paperharness.sandbox.base import SandboxClosedError
 from paperharness.sandbox.fake import FakeSandboxSession
 
 
@@ -354,6 +355,36 @@ def test_15_install_requirement_restores_network_on_exception(workspace):
         )
 
     assert session.network_state is False
+
+
+def test_15b_install_requirement_does_not_mask_original_error_when_session_closed(workspace):
+    """真沙箱装包超时后已置 closed，恢复网络的 set_network 会抛 SandboxClosedError。
+
+    旧实现让 finally 里的恢复动作异常冒泡，盖掉 install 的原始异常，整次 run
+    被误判成 timeout。FakeSandboxSession 默认不抛，所以旧单测（test_15）假绿。
+    """
+    class ClosingSession(FakeSandboxSession):
+        armed = False
+
+        def execute(self, command, timeout_seconds):
+            raise RuntimeError("install timed out")
+
+        def set_network(self, enabled):
+            if self.armed and enabled is False:
+                raise SandboxClosedError("container closed")
+            super().set_network(enabled)
+
+    session = ClosingSession(workspace=workspace)
+    session.set_network(False)
+    aci = PaperACI(session, workspace, make_plan(), timeout_seconds=300)
+    session.armed = True
+
+    with pytest.raises(RuntimeError, match="install timed out"):
+        aci.execute(
+            InstallRequirementAction(action="install_requirement", requirement="numpy")
+        )
+    # 恢复动作失败不影响 ACI 自己记录的状态：下一次动作仍按断网基线执行。
+    assert aci._network_state is False
 
 
 def test_16_set_environment_allowed(aci, session):

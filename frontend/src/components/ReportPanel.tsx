@@ -4,7 +4,7 @@ import { ApiError, getPatch, getReport, getEnvironment } from "../api";
 import type { RunStatus } from "../types";
 import { VerificationPanel } from "./VerificationPanel";
 import { ReplayPanel } from "./ReplayPanel";
-import { overallConclusion } from "../runModel";
+import { overallConclusion, reportValueTone } from "../runModel";
 import { guidanceOf } from "./RunSceneParts";
 import { parseTab, type TabId } from "../deepLink";
 
@@ -169,7 +169,9 @@ function TechnicalFile({ runId, tab, terminal, jsonText }: {
       } catch (error) {
         if (cancelled) return;
         setErr(error instanceof ApiError && error.status === 404
-          ? terminal ? "文件尚未就绪，请稍后重试。" : "文件将在运行结束后生成，请稍后再看。"
+          ? error.code === "run_not_found"
+            ? "任务不存在或已被清理，无法读取该文件。"
+            : terminal ? "文件尚未就绪，请稍后重试。" : "文件将在运行结束后生成，请稍后再看。"
           : `读取失败：${error instanceof Error ? error.message : String(error)}`);
       } finally {
         if (!cancelled) setLoading(false);
@@ -276,31 +278,34 @@ function ReportBody({ md }: { md: string }) {
             没有 key=value 行，正文见下方原文。
           </div>
         ) : (
-          kv.map(([k, v], i) => (
-            <div
-              key={k}
-              className={clsx(
-                "flex items-baseline gap-3 px-3 py-2 font-mono text-[11.5px]",
-                i > 0 && "border-t border-white/[.045]",
-              )}
-            >
-              <span className="w-[148px] shrink-0 text-ink-muted">{k}</span>
-              <span
+          kv.map(([k, v], i) => {
+            const tone = reportValueTone(v);
+            return (
+              <div
+                key={k}
                 className={clsx(
-                  "min-w-0 flex-1 break-all",
-                  v === "true" || v === "succeeded"
-                    ? "text-pass"
-                    : v === "false" || v === "failed" || v === "budget_exceeded"
-                      ? "text-reject"
-                      : v === "None" || v === "none" || v === "null"
-                        ? "text-ink-muted"
-                        : "text-ink",
+                  "flex items-baseline gap-3 px-3 py-2 font-mono text-[11.5px]",
+                  i > 0 && "border-t border-white/[.045]",
                 )}
               >
-                {v}
-              </span>
-            </div>
-          ))
+                <span className="w-[148px] shrink-0 text-ink-muted">{k}</span>
+                <span
+                  className={clsx(
+                    "min-w-0 flex-1 break-all",
+                    tone === "pass"
+                      ? "text-pass"
+                      : tone === "reject"
+                        ? "text-reject"
+                        : tone === "muted"
+                          ? "text-ink-muted"
+                          : "text-ink",
+                  )}
+                >
+                  {v}
+                </span>
+              </div>
+            );
+          })
         )}
       </div>
 
